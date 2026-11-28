@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Anak Sekolah — Petualangan Sekolah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,6 +25,9 @@ a{color:inherit}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .btn-back{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);text-decoration:none;font-weight:700;font-size:14px}
 .btn-back:hover{background:rgba(99,102,241,.25)}
+.top-actions{display:flex;gap:8px;align-items:center;flex:0 0 auto}
+.btn-mute{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;padding:8px;border-radius:999px}
+.btn-mute svg{width:20px;height:20px;display:block}
 .badge{font-size:11px;letter-spacing:.18em;font-weight:800;color:var(--indigo3);border:1px solid var(--line);padding:7px 10px;border-radius:999px;background:rgba(99,102,241,.12);white-space:nowrap}
 header.hero{text-align:center;padding:18px 6px 8px}
 h1{font-family:Orbitron,Inter,sans-serif;font-size:clamp(34px,8vw,58px);line-height:.95;margin:6px 0 8px;font-weight:900;letter-spacing:.02em;background:linear-gradient(90deg,#c7d2fe,#818cf8 35%,#6366f1 60%,#f0abfc);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 8px 24px rgba(99,102,241,.35))}
@@ -95,7 +99,13 @@ kbd{background:#1e2766;border:1px solid var(--line);border-bottom-width:2px;padd
   <div class="topbar">
     <a class="btn-back" href="https://vibecodingtry.github.io/" aria-label="Kembali ke semua game">← Semua Game</a>
     <span class="badge">PETUALANGAN SEKOLAH</span>
-    <button class="btn btn-ghost" id="btnPauseTop" style="min-height:40px;padding:8px 14px">Jeda</button>
+    <div class="top-actions">
+      <button class="btn btn-ghost btn-mute" id="btnMute" aria-label="Matikan musik" aria-pressed="false" title="Musik latar">
+        <svg id="icoSndOn" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9c1.2 1.6 1.2 4.4 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.5 6.5c2.4 3.2 2.4 7.8 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg id="icoSndOff" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style="display:none"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="btn btn-ghost" id="btnPauseTop" style="min-height:40px;padding:8px 14px">Jeda</button>
+    </div>
   </div>
 
   <header class="hero">
@@ -276,6 +286,79 @@ function beep(freq,dur,type,vol){
   }catch(e){}
 }
 
+// ---------- Background music: original chiptune composed in code (WebAudio, no audio files) ----------
+// Cheerful school-day melody in C major, 116 BPM, 8 bars of eighth notes, loops seamlessly.
+var MUS_STEP=60/116/2; // seconds per eighth note
+var MUS_LEAD=[72,76,79,76, 81,79,76,72, 74,76,77,76, 74,72,74,76,
+              72,76,79,76, 81,79,76,72, 74,76,74,72, 74,0,67,71,
+              72,76,79,76, 81,79,76,72, 77,76,74,76, 77,81,79,76,
+              74,76,77,74, 71,74,72,71, 72,0,76,79, 84,0,79,76];
+var MUS_BASS_ROOT=[48,53,48,55, 48,53,55,48]; // C F C G | C F G C, one root per bar
+var musTimer=null, musStep=0, musNext=0, musWanted=false, musMuted=false, musGain=null;
+function musEnsureCtx(){
+  if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return false; } }
+  if(AC.state==='suspended') AC.resume();
+  if(!musGain){ musGain=AC.createGain(); musGain.gain.value=musMuted?0:0.9; musGain.connect(AC.destination); }
+  return true;
+}
+function musFreq(m){ return 440*Math.pow(2,(m-69)/12); }
+function musNote(midi,t,dur,type,vol){
+  var o=AC.createOscillator(), g=AC.createGain();
+  o.type=type; o.frequency.value=musFreq(midi);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(musGain); o.start(t); o.stop(t+dur+0.02);
+}
+function musSchedule(){
+  if(!AC||!musGain) return;
+  while(musNext<AC.currentTime+0.14){
+    var s=musStep%MUS_LEAD.length;
+    var lead=MUS_LEAD[s];
+    if(lead) musNote(lead,musNext,MUS_STEP*0.92,'square',0.045);
+    if(s%2===0){
+      var root=MUS_BASS_ROOT[Math.floor(s/8)%MUS_BASS_ROOT.length];
+      musNote((s%4===2)?root+7:root, musNext, MUS_STEP*1.8,'triangle',0.06);
+    }
+    musNext+=MUS_STEP; musStep++;
+  }
+}
+function musStart(){
+  musWanted=true;
+  if(musTimer) return; // already playing: keep the loop running seamlessly
+  if(!musEnsureCtx()) return;
+  musStep=0; musNext=AC.currentTime+0.06;
+  musTimer=setInterval(musSchedule,30);
+  musSchedule();
+}
+function musStop(){
+  musWanted=false;
+  if(musTimer){ clearInterval(musTimer); musTimer=null; }
+}
+function musPause(){
+  if(musTimer){ clearInterval(musTimer); musTimer=null; }
+}
+function musResume(){
+  if(!musWanted||musTimer) return;
+  if(!musEnsureCtx()) return;
+  musNext=AC.currentTime+0.06;
+  musTimer=setInterval(musSchedule,30);
+  musSchedule();
+}
+var btnMute=document.getElementById('btnMute');
+function musSetMuted(m){
+  musMuted=m;
+  if(musGain&&AC) musGain.gain.setTargetAtTime(m?0:0.9,AC.currentTime,0.03);
+  document.getElementById('icoSndOn').style.display=m?'none':'block';
+  document.getElementById('icoSndOff').style.display=m?'block':'none';
+  btnMute.setAttribute('aria-pressed',m?'true':'false');
+  btnMute.setAttribute('aria-label',m?'Nyalakan musik':'Matikan musik');
+}
+btnMute.addEventListener('click',function(){
+  musSetMuted(!musMuted);
+  if(!musMuted) musEnsureCtx(); // unlock audio on the tap; music itself still starts only via Mulai Bermain
+});
+
 function showToast(msg,ms){
   toastEl.textContent=msg; toastEl.classList.add('show');
   if(toastTimer) clearTimeout(toastTimer);
@@ -336,6 +419,7 @@ function tasksDone(){
 }
 function endGame(win, title, desc, kicker){
   state=win?'win':'over';
+  musStop();
   if(win){ score+=Math.ceil(timeLeft)*5; }
   saveBest(); updateHUD();
   document.getElementById('endKicker').textContent=kicker;
@@ -571,12 +655,12 @@ document.querySelectorAll('.dpad button[data-dir]').forEach(function(btn){
 function startGame(){
   resetGame();
   ovStart.classList.add('hidden'); ovEnd.classList.add('hidden'); ovPause.classList.add('hidden'); ovQuiz.classList.add('hidden');
-  state='playing'; beep(660,0.12,'sine',0.06);
+  state='playing'; musStart(); beep(660,0.12,'sine',0.06);
   showToast('Misi dimulai! Kumpulkan buku & jawab kuis.');
 }
 function togglePause(){
-  if(state==='playing'){ state='paused'; ovPause.classList.remove('hidden'); }
-  else if(state==='paused'){ state='playing'; ovPause.classList.add('hidden'); }
+  if(state==='playing'){ state='paused'; ovPause.classList.remove('hidden'); musPause(); }
+  else if(state==='paused'){ state='playing'; ovPause.classList.add('hidden'); musResume(); }
 }
 document.getElementById('btnStart').addEventListener('click',startGame);
 document.getElementById('btnAgain').addEventListener('click',startGame);
